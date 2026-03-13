@@ -50,6 +50,7 @@ const fn kver(a: u32, b: u32, c: u32) -> u32 {
 
 const KVER_NONE: u32 = kver(0, 0, 0);
 const KVER_6_1: u32 = kver(6, 1, 0);
+const KVER_6_12: u32 = kver(6, 12, 0);
 const KVER_INF: u32 = 0xFFFFFFFF;
 
 enum KernelLevel {
@@ -413,6 +414,13 @@ const LOCK_CONTENTION_FILE: BpfFileDesc = BpfFileDesc {
     ],
     ..BPF_FILE_DESC_DEFAULT
 };
+const WAKEUPSOURCES_ITERATOR_FILE: BpfFileDesc = BpfFileDesc {
+    filename: "/system/etc/bpf/wakeupsources/wakeupsourcesIter.bpf",
+    prefix: "wakeupsources/",
+    maps: &[MapDesc::new(GID_SYSTEM, PERM_GRW, "rb")],
+    progs: &[ProgDesc::new_kver(GID_SYSTEM, KVER_6_12, "iterate_wakeupsources")],
+    ..BPF_FILE_DESC_DEFAULT
+};
 
 // TODO: Remove this code when fuse-bpf is upstreamed
 fn set_fuse_prog_type(prog: OpenProgramMut) -> Result<(), anyhow::Error> {
@@ -716,6 +724,10 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
     #[cfg(target_arch = "x86_64")]
     if backstage_power_flags::x86_cpu_energy_attribution() {
         file_vec.push(CYCLE_PER_UID_FILE);
+    }
+
+    if android_bpfprogs_flags::use_bpf_wakeup_sources() {
+        file_vec.push(WAKEUPSOURCES_ITERATOR_FILE);
     }
 
     file_vec

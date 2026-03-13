@@ -109,6 +109,7 @@ rust_binary {
         "timeInState.bpf",
         "dmabufIter.bpf",
         "bpfLockContention.bpf",
+        "wakeupsourcesIter.bpf",
     ],
     arch: {
         x86_64: {
