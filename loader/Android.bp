@@ -39,7 +39,6 @@ cc_library {
     },
     shared_libs: [
         "libbase",
-        "libutils",
         "liblog",
     ],
     header_libs: [
