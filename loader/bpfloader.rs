@@ -20,15 +20,15 @@ use android_ids::{AID_GRAPHICS, AID_MEDIA_RW, AID_ROOT, AID_SYSTEM};
 use android_logger::AndroidLogger;
 use anyhow::{anyhow, ensure};
 use libbpf_rs::{
-    set_print, AsRawLibbpf, MapCore, ObjectBuilder, OpenObject, OpenProgramMut, PrintLevel,
-    ProgramType,
+    AsRawLibbpf, MapCore, ObjectBuilder, OpenObject, OpenProgramMut, PrintLevel, ProgramType,
+    set_print,
 };
 use libbpf_sys::{bpf_map__autocreate, bpf_program__set_type};
 use libc::{
-    mode_t, uname, utsname, S_IRGRP, S_IROTH, S_IRUSR, S_IRWXG, S_IRWXO, S_IRWXU, S_ISVTX, S_IWGRP,
-    S_IWOTH, S_IWUSR,
+    S_IRGRP, S_IROTH, S_IRUSR, S_IRWXG, S_IRWXO, S_IRWXU, S_ISVTX, S_IWGRP, S_IWOTH, S_IWUSR,
+    mode_t, uname, utsname,
 };
-use log::{debug, error, info, warn, Level, LevelFilter, Log, Metadata, Record, SetLoggerError};
+use log::{Level, LevelFilter, Log, Metadata, Record, SetLoggerError, debug, error, info, warn};
 use rustutils::android::system_properties;
 use std::ffi::CStr;
 use std::mem::MaybeUninit;
@@ -38,7 +38,7 @@ use std::{
     fs::{File, Permissions},
     io::{LineWriter, Write},
     os::fd::FromRawFd,
-    os::unix::fs::{chown, PermissionsExt},
+    os::unix::fs::{PermissionsExt, chown},
     panic,
     path::Path,
     sync::{Arc, Mutex},
