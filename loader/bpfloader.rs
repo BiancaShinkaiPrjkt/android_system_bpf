@@ -337,6 +337,12 @@ const FILE_ARR: &[BpfFileDesc] = &[
         progs: &[ProgDesc::new(GID_ROOT, "skfilter_ringbuf_test")],
         ..BPF_FILE_DESC_DEFAULT
     },
+    BpfFileDesc {
+        filename: "/system/etc/bpf/dmabuf/dmabufIter.bpf",
+        prefix: "dmabuf/",
+        progs: &[ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "iter_dmabuf") }],
+        ..BPF_FILE_DESC_DEFAULT
+    },
 ];
 
 #[cfg(target_arch = "x86_64")]
@@ -382,13 +388,6 @@ const KERNEL_WAKELOCK_DURATION_TEST_FILE: BpfFileDesc = BpfFileDesc {
         ProgDesc::new(GID_SYSTEM, "tracepoint_power_wakeup_source_activate"),
         ProgDesc::new(GID_SYSTEM, "tracepoint_power_wakeup_source_deactivate"),
     ],
-    ..BPF_FILE_DESC_DEFAULT
-};
-
-const DMABUF_ITERATOR_FILE: BpfFileDesc = BpfFileDesc {
-    filename: "/system/etc/bpf/dmabuf/dmabufIter.bpf",
-    prefix: "dmabuf/",
-    progs: &[ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "iter_dmabuf") }],
     ..BPF_FILE_DESC_DEFAULT
 };
 
@@ -711,10 +710,6 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
     if android_bpfprogs_flags::kernel_wakelock_duration() {
         file_vec.push(KERNEL_WAKELOCK_DURATION_FILE);
         file_vec.push(KERNEL_WAKELOCK_DURATION_TEST_FILE);
-    }
-
-    if android_bpfprogs_flags::load_dmabuf_iterator() {
-        file_vec.push(DMABUF_ITERATOR_FILE);
     }
 
     if android_bpfprogs_flags::load_bpf_lock_contention() {
