@@ -433,6 +433,7 @@ const WATTSON_FILE: BpfFileDesc = BpfFileDesc {
         MapDesc::new(GID_SYSTEM, PERM_GRW, "global_soc_map"),
         MapDesc::new(GID_SYSTEM, PERM_GRW, "cpu_state_map"),
         MapDesc::new(GID_SYSTEM, PERM_GRW, "process_attribution_map"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "processes_cache_map"),
     ],
     progs: &[
         ProgDesc {
