@@ -102,6 +102,7 @@ rust_defaults {
         "libbpf_android_bindgen",
         "libandroid_bpfprogs_flags",
         "libbackstage_power_flags_rust",
+        "libcpustats_flags",
         "libandroid_ids",
         "libandroid_logger",
         "libanyhow",
@@ -128,6 +129,7 @@ rust_binary {
         "dmabufIter.bpf",
         "bpfLockContention.bpf",
         "wakeupsourcesIter.bpf",
+        "cpustats.bpf",
     ],
     arch: {
         arm64: {
