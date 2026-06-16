@@ -438,16 +438,16 @@ const WATTSON_FILE: BpfFileDesc = BpfFileDesc {
     progs: &[
         ProgDesc {
             auto_attach: true,
-            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_12, "btf_cpu_frequency")
+            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_1, "btf_cpu_frequency")
         },
-        ProgDesc { auto_attach: true, ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_12, "btf_cpu_idle") },
+        ProgDesc { auto_attach: true, ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_1, "btf_cpu_idle") },
         ProgDesc {
             auto_attach: true,
-            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_12, "btf_devfreq_frequency")
+            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_1, "btf_devfreq_frequency")
         },
         ProgDesc {
             auto_attach: true,
-            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_12, "btf_sched_switch")
+            ..ProgDesc::new_kver(GID_SYSTEM, KVER_6_1, "btf_sched_switch")
         },
     ],
     ..BPF_FILE_DESC_DEFAULT
