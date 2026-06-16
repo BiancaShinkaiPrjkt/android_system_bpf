@@ -148,15 +148,13 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
     csv_1d = os.path.join(base_dir, soc_name, "cpu_1d.csv")
     csv_2d = os.path.join(base_dir, soc_name, "cpu_2d.csv")
 
-    def get_cluster(policy):
-        return policy_to_cluster.get(policy, 0)
-
     policy_freqs = {}
     if os.path.exists(csv_1d):
         with open(csv_1d, newline='') as f:
             reader = csv.DictReader(f)
             for row in reader:
-                policy = int(row['policy'])
+                raw_policy = int(row['policy'])
+                policy = policy_to_cluster.get(raw_policy, raw_policy)
                 freq = int(row['freq_khz'])
                 if policy not in policy_freqs:
                     policy_freqs[policy] = set()
@@ -166,23 +164,27 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
         with open(csv_2d, newline='') as f:
             reader = csv.DictReader(f)
             for row in reader:
-                policy = int(row['policy'])
+                raw_policy = int(row['policy'])
+                policy = policy_to_cluster.get(raw_policy, raw_policy)
                 freq = int(row['freq_khz'])
-                dep_policy = int(row['dep_policy'])
+                raw_dep_policy = int(row['dep_policy'])
                 dep_freq = int(row['dep_freq'])
+
+                if raw_dep_policy == dsu_csv_policy:
+                    dep_policy = dsu_policy
+                else:
+                    dep_policy = policy_to_cluster.get(raw_dep_policy, raw_dep_policy)
 
                 if policy not in policy_freqs:
                     policy_freqs[policy] = set()
                 policy_freqs[policy].add(freq)
 
-                if dep_policy == dsu_csv_policy:
-                    dep_policy = dsu_policy
-                if policy < max_policies:
-                    policy_dep_map[policy] = dep_policy
-
                 if dep_policy not in policy_freqs:
                     policy_freqs[dep_policy] = set()
                 policy_freqs[dep_policy].add(dep_freq)
+
+                if policy < max_policies:
+                    policy_dep_map[policy] = dep_policy
 
     policy_freq_to_idx = {}
     num_freqs_arr = [0] * max_policy_ids
@@ -201,7 +203,7 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
 
     precomputed_base_arr = [[0] * MAX_FREQS_PER_POLICY for _ in range(max_policies)]
     for pol in range(max_policies):
-        cluster_idx = get_cluster(pol)
+        cluster_idx = pol
         for freq_idx in range(MAX_FREQS_PER_POLICY):
             precomputed_base_arr[pol][freq_idx] = cluster_idx * CLUSTER_STRIDE + freq_idx * MAX_FREQS_PER_POLICY
 
@@ -211,14 +213,15 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
         with open(csv_1d, newline='') as f:
             reader = csv.DictReader(f)
             for row in reader:
-                policy = int(row['policy'])
+                raw_policy = int(row['policy'])
+                policy = policy_to_cluster.get(raw_policy, raw_policy)
                 freq = int(row['freq_khz'])
                 active = int(float(row['active']) * 1000)
                 idle0 = int(float(row['idle0']) * 1000)
 
                 freq_idx = policy_freq_to_idx[policy][freq]
                 # For 1D, dep_idx is 0
-                lut_idx = get_cluster(policy) * CLUSTER_STRIDE + freq_idx * MAX_FREQS_PER_POLICY
+                lut_idx = policy * CLUSTER_STRIDE + freq_idx * MAX_FREQS_PER_POLICY
                 if lut_idx < TOTAL_LUT_ENTRIES:
                     active_arr[lut_idx] = active
                     idle_arr[lut_idx] = idle0
@@ -228,15 +231,18 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
         with open(csv_2d, newline='') as f:
             reader = csv.DictReader(f)
             for row in reader:
-                policy = int(row['policy'])
+                raw_policy = int(row['policy'])
+                policy = policy_to_cluster.get(raw_policy, raw_policy)
                 freq = int(row['freq_khz'])
-                dep_policy = int(row['dep_policy'])
+                raw_dep_policy = int(row['dep_policy'])
                 dep_freq = int(row['dep_freq'])
                 active = int(float(row['active']) * 1000)
                 idle0 = int(float(row['idle0']) * 1000)
 
-                if dep_policy == dsu_csv_policy:
+                if raw_dep_policy == dsu_csv_policy:
                     dep_policy = dsu_policy
+                else:
+                    dep_policy = policy_to_cluster.get(raw_dep_policy, raw_dep_policy)
 
                 freq_map = policy_freq_to_idx.get(policy)
                 dep_freq_map = policy_freq_to_idx.get(dep_policy)
@@ -258,7 +264,7 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
                     sys.stderr.write(f"Warning: Dependent frequency {dep_freq} not found for dep_policy {dep_policy} in 2D curve. Skipping entry.\n")
                     continue
 
-                lut_idx = get_cluster(policy) * CLUSTER_STRIDE  + freq_idx * MAX_FREQS_PER_POLICY + dep_idx
+                lut_idx = policy * CLUSTER_STRIDE  + freq_idx * MAX_FREQS_PER_POLICY + dep_idx
                 if lut_idx < TOTAL_LUT_ENTRIES:
                     active_arr[lut_idx] = active
                     idle_arr[lut_idx] = idle0
@@ -309,7 +315,6 @@ def main():
         out.write(f"    pub active_curves: [u32; {TOTAL_LUT_ENTRIES}],\n")
         out.write(f"    pub idle_curves: [u32; {TOTAL_LUT_ENTRIES}],\n")
         out.write(f"    pub policy_dep_map: [i32; {max_policies}],\n")
-        out.write(f"    pub policy_to_cluster_idx: [u32; {max_policies}],\n")
         out.write(f"    pub num_freqs: [u32; {max_policy_ids}],\n")
         out.write(f"    pub freqs_khz: [[u32; {MAX_FREQS_PER_POLICY}]; {max_policy_ids}],\n")
         out.write(f"    pub precomputed_base: [[u32; {MAX_FREQS_PER_POLICY}]; {max_policies}],\n")
@@ -321,10 +326,6 @@ def main():
             base_path = os.path.dirname(os.path.dirname(files["1d"] or files["2d"]))
             policy_to_cluster = get_policy_to_cluster_map(base_path, soc_key)
 
-            policy_to_cluster_arr = [0] * max_policies
-            for pol, cl in policy_to_cluster.items():
-                if pol < max_policies:
-                    policy_to_cluster_arr[pol] = cl
 
             active, idle, dep_map, num_freqs, freqs_khz, precomputed_base = load_curves(base_path, soc_key, constants, policy_to_cluster)
             lut_name = soc_key.upper().replace("-", "").replace("_", "") + "_LUT"
@@ -334,7 +335,6 @@ def main():
             out.write(f"    active_curves: {active},\n")
             out.write(f"    idle_curves: {idle},\n")
             out.write(f"    policy_dep_map: {dep_map},\n")
-            out.write(f"    policy_to_cluster_idx: {policy_to_cluster_arr},\n")
             out.write(f"    num_freqs: {num_freqs},\n")
             out.write(f"    freqs_khz: {freqs_khz},\n")
             out.write(f"    precomputed_base: {precomputed_base},\n")
