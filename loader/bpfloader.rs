@@ -590,6 +590,20 @@ fn get_sanitized_soc_model() -> Result<String, anyhow::Error> {
     Ok(soc_model.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>())
 }
 
+fn get_num_possible_cpus() -> u32 {
+    if let Ok(content) = std::fs::read_to_string("/sys/devices/system/cpu/possible") {
+        let content = content.trim();
+        if let Some(pos) = content.find('-') {
+            if let Ok(max_id) = content[pos + 1..].parse::<u32>() {
+                return max_id + 1;
+            }
+        } else if let Ok(single_id) = content.parse::<u32>() {
+            return single_id + 1;
+        }
+    }
+    32
+}
+
 fn populate_wattson_lut(
     open_file: &mut OpenObject,
     model_sanitized: String,
@@ -616,9 +630,13 @@ fn populate_wattson_lut(
                         )
                     };
                     val[..lut_size].copy_from_slice(lut_bytes);
+
+                    let num_possible_cpus = get_num_possible_cpus();
+                    let offset = std::mem::offset_of!(wattson_luts::SocLut, num_cpus_in_system);
+                    val[offset..offset + 4].copy_from_slice(&num_possible_cpus.to_ne_bytes());
                     info!(
-                        "Populated {} gWattsonLut (size: {}) with curves for {}",
-                        name, lut_size, model_sanitized
+                        "Populated {} gWattsonLut (size: {}) with curves for {}, num_cpus: {}",
+                        name, lut_size, model_sanitized, num_possible_cpus
                     );
                 } else {
                     warn!(

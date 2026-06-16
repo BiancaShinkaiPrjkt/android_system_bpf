@@ -338,6 +338,7 @@ def main():
             out.write(f"    num_freqs: {num_freqs},\n")
             out.write(f"    freqs_khz: {freqs_khz},\n")
             out.write(f"    precomputed_base: {precomputed_base},\n")
+            out.write("    num_cpus_in_system: 0,\n")
             out.write("};\n\n")
 
         if not luts:
