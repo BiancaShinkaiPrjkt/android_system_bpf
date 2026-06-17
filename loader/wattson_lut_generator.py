@@ -26,42 +26,101 @@ def get_policy_to_cluster_map(base_dir, soc_name):
     return {pol: i for i, pol in enumerate(sorted_pols)}
 
 def load_constants(header_path):
-    constants = {
-        'MAX_FREQS_PER_POLICY': 32,
-        'FREQ_STRIDE': 32,
-        'TOTAL_LUT_ENTRIES': 4096,
-        'DSU_CSV_POLICY': 255,
-        'DSU_POLICY': 9,
-        'NO_DEPENDENCY': -1,
-        'MAX_POLICIES': 4,
-        'MAX_POLICY_IDS': 10,
-    }
-    constants['MAX_FREQUENCIES'] = constants['MAX_FREQS_PER_POLICY']
-    constants['CLUSTER_STRIDE'] = constants['FREQ_STRIDE'] * constants['FREQ_STRIDE']
+    constants = {}
 
-    if os.path.exists(header_path):
-        sys.stderr.write(f"Wattson: Loaded constants from {header_path}\n")
-        with open(header_path, "r") as f:
-            for line in f:
-                if line.startswith("#define"):
-                    parts = line.split()
-                    if len(parts) >= 3:
-                        try:
-                            val_str = parts[2]
-                            if val_str.startswith("0x"):
-                                val = int(val_str, 16)
-                            else:
-                                val = int(val_str)
-                            constants[parts[1]] = val
-                        except ValueError:
-                            pass
-    else:
-        sys.stderr.write(f"Wattson: Failed to find {header_path}, using defaults\n")
+    if not os.path.exists(header_path):
+        raise FileNotFoundError(f"Wattson: Required header {header_path} not found")
 
-    # Update aliases and dependent values
-    if 'MAX_FREQS_PER_POLICY' in constants:
-        constants['MAX_FREQUENCIES'] = constants['MAX_FREQS_PER_POLICY']
-    constants['CLUSTER_STRIDE'] = constants['FREQ_STRIDE'] * constants['FREQ_STRIDE']
+    with open(header_path, "r") as f:
+        for line in f:
+            if line.startswith("#define"):
+                parts = line.split(maxsplit=2)
+                if len(parts) >= 3:
+                    key = parts[1]
+                    val_str = parts[2].strip("() \n\t\r")
+
+                    # Try to parse as integer literal
+                    try:
+                        if val_str.startswith("0x"):
+                            val = int(val_str, 16)
+                        else:
+                            val = int(val_str)
+                        constants[key] = val
+                        continue
+                    except ValueError:
+                        pass
+
+                    # If it's a simple alphanumeric reference
+                    if re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', val_str):
+                        constants[key] = val_str
+                        continue
+
+                    # If it's a simple binary math expression: term1 op term2
+                    math_match = re.match(r'^([a-zA-Z0-9_]+)\s*([\+\-\*])\s*([a-zA-Z0-9_]+)$', val_str)
+                    if math_match:
+                        constants[key] = (math_match.group(2), math_match.group(1), math_match.group(3))
+                        continue
+
+    # Iterative resolution pass
+    resolved_something = True
+    while resolved_something:
+        resolved_something = False
+        for key, value in list(constants.items()):
+            if isinstance(value, str):
+                if value in constants:
+                    ref_val = constants[value]
+                    if isinstance(ref_val, int):
+                        constants[key] = ref_val
+                        resolved_something = True
+            elif isinstance(value, tuple):
+                op, term1, term2 = value
+
+                # Resolve term1
+                val1 = None
+                if term1.isdigit():
+                    val1 = int(term1)
+                elif term1 in constants and isinstance(constants[term1], int):
+                    val1 = constants[term1]
+
+                # Resolve term2
+                val2 = None
+                if term2.isdigit():
+                    val2 = int(term2)
+                elif term2 in constants and isinstance(constants[term2], int):
+                    val2 = constants[term2]
+
+                if val1 is not None and val2 is not None:
+                    if op == '+':
+                        constants[key] = val1 + val2
+                    elif op == '-':
+                        constants[key] = val1 - val2
+                    elif op == '*':
+                        constants[key] = val1 * val2
+                    resolved_something = True
+
+    # Essential required constants by the generator
+    required_keys = [
+        'TOTAL_LUT_ENTRIES',
+        'MAX_FREQS_PER_POLICY',
+        'CLUSTER_STRIDE',
+        'FREQ_STRIDE',
+        'NO_DEPENDENCY',
+        'MAX_POLICIES',
+        'MAX_POLICY_IDS',
+        'DSU_CSV_POLICY',
+        'DSU_POLICY_IDX'
+    ]
+
+    # Verify all required keys are resolved to integers
+    for rkey in required_keys:
+        if rkey not in constants or not isinstance(constants[rkey], int):
+            # Check if there was an unresolved reference string
+            ref_str = constants.get(rkey)
+            if isinstance(ref_str, str):
+                raise ValueError(f"Wattson: Cannot resolve constant {rkey} (references unresolved {ref_str})")
+            else:
+                raise ValueError(f"Wattson: Required constant {rkey} is missing or cannot be parsed")
+
     return constants
 
 def parse_arguments():
@@ -72,17 +131,17 @@ def parse_arguments():
 
 def load_curves(base_dir, soc_name, constants, policy_to_cluster):
     TOTAL_LUT_ENTRIES = constants['TOTAL_LUT_ENTRIES']
-    MAX_FREQUENCIES = constants['MAX_FREQUENCIES']
+    MAX_FREQS_PER_POLICY = constants['MAX_FREQS_PER_POLICY']
     CLUSTER_STRIDE = constants['CLUSTER_STRIDE']
 
     active_arr = [10000] * TOTAL_LUT_ENTRIES
     idle_arr = [1000] * TOTAL_LUT_ENTRIES
 
-    no_dep = constants.get('NO_DEPENDENCY', -1)
-    dsu_policy = constants.get('DSU_POLICY_IDX', 4)
-    dsu_csv_policy = constants.get('DSU_CSV_POLICY', 255)
-    max_policies = constants.get('MAX_CPUS', 8)
-    max_policy_ids = constants.get('MAX_POLICY_IDS', 10)
+    no_dep = constants['NO_DEPENDENCY']
+    dsu_policy = constants['DSU_POLICY_IDX']
+    dsu_csv_policy = constants['DSU_CSV_POLICY']
+    max_policies = constants['MAX_POLICIES']
+    max_policy_ids = constants['MAX_POLICY_IDS']
 
     policy_dep_map = [no_dep] * max_policies
 
@@ -127,22 +186,24 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
 
     policy_freq_to_idx = {}
     num_freqs_arr = [0] * max_policy_ids
-    freqs_khz_arr = [[0] * MAX_FREQUENCIES for _ in range(max_policy_ids)]
+    freqs_khz_arr = [[0] * MAX_FREQS_PER_POLICY for _ in range(max_policy_ids)]
 
     for pol, freqs in policy_freqs.items():
         sorted_freqs = sorted(list(freqs))
         policy_freq_to_idx[pol] = {f: i for i, f in enumerate(sorted_freqs)}
-        if pol < max_policy_ids:
-            num_freqs_arr[pol] = len(sorted_freqs)
-            for i, f in enumerate(sorted_freqs):
-                if i < MAX_FREQUENCIES:
-                    freqs_khz_arr[pol][i] = f
+        if pol != no_dep:
+            idx = pol
+            if idx < max_policy_ids:
+                num_freqs_arr[idx] = len(sorted_freqs)
+                for i, f in enumerate(sorted_freqs):
+                    if i < MAX_FREQS_PER_POLICY:
+                        freqs_khz_arr[idx][i] = f
 
-    precomputed_base_arr = [[0] * MAX_FREQUENCIES for _ in range(max_policies)]
+    precomputed_base_arr = [[0] * MAX_FREQS_PER_POLICY for _ in range(max_policies)]
     for pol in range(max_policies):
         cluster_idx = get_cluster(pol)
-        for freq_idx in range(MAX_FREQUENCIES):
-            precomputed_base_arr[pol][freq_idx] = cluster_idx * CLUSTER_STRIDE + freq_idx * MAX_FREQUENCIES
+        for freq_idx in range(MAX_FREQS_PER_POLICY):
+            precomputed_base_arr[pol][freq_idx] = cluster_idx * CLUSTER_STRIDE + freq_idx * MAX_FREQS_PER_POLICY
 
     # Populate active/idle curves using lut_index
     # 1D curves
@@ -157,7 +218,7 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
 
                 freq_idx = policy_freq_to_idx[policy][freq]
                 # For 1D, dep_idx is 0
-                lut_idx = get_cluster(policy) * CLUSTER_STRIDE + freq_idx * MAX_FREQUENCIES
+                lut_idx = get_cluster(policy) * CLUSTER_STRIDE + freq_idx * MAX_FREQS_PER_POLICY
                 if lut_idx < TOTAL_LUT_ENTRIES:
                     active_arr[lut_idx] = active
                     idle_arr[lut_idx] = idle0
@@ -197,7 +258,7 @@ def load_curves(base_dir, soc_name, constants, policy_to_cluster):
                     sys.stderr.write(f"Warning: Dependent frequency {dep_freq} not found for dep_policy {dep_policy} in 2D curve. Skipping entry.\n")
                     continue
 
-                lut_idx = get_cluster(policy) * CLUSTER_STRIDE  + freq_idx * MAX_FREQUENCIES + dep_idx
+                lut_idx = get_cluster(policy) * CLUSTER_STRIDE  + freq_idx * MAX_FREQS_PER_POLICY + dep_idx
                 if lut_idx < TOTAL_LUT_ENTRIES:
                     active_arr[lut_idx] = active
                     idle_arr[lut_idx] = idle0
@@ -220,7 +281,7 @@ def main():
 
     constants = load_constants(header_path)
     TOTAL_LUT_ENTRIES = constants['TOTAL_LUT_ENTRIES']
-    MAX_FREQUENCIES = constants['MAX_FREQUENCIES']
+    MAX_FREQS_PER_POLICY = constants['MAX_FREQS_PER_POLICY']
 
     soc_groups = {}
     for path in args.inputs:
@@ -238,8 +299,8 @@ def main():
         elif path.endswith("cpu_2d.csv"):
             soc_groups[soc_key]["2d"] = path
 
-    max_policies = constants.get('MAX_CPUS', 8)
-    max_policy_ids = constants.get('MAX_POLICY_IDS', 10)
+    max_policies = constants['MAX_POLICIES']
+    max_policy_ids = constants['MAX_POLICY_IDS']
     with open(args.out, "w") as out:
         out.write("// Autogenerated Wattson LUT structures contiguously packed\n")
         out.write("#[repr(C)]\n")
@@ -250,8 +311,9 @@ def main():
         out.write(f"    pub policy_dep_map: [i32; {max_policies}],\n")
         out.write(f"    pub policy_to_cluster_idx: [u32; {max_policies}],\n")
         out.write(f"    pub num_freqs: [u32; {max_policy_ids}],\n")
-        out.write(f"    pub freqs_khz: [[u32; {MAX_FREQUENCIES}]; {max_policy_ids}],\n")
-        out.write(f"    pub precomputed_base: [[u32; {MAX_FREQUENCIES}]; {max_policies}],\n")
+        out.write(f"    pub freqs_khz: [[u32; {MAX_FREQS_PER_POLICY}]; {max_policy_ids}],\n")
+        out.write(f"    pub precomputed_base: [[u32; {MAX_FREQS_PER_POLICY}]; {max_policies}],\n")
+        out.write("    pub num_cpus_in_system: u32,\n")
         out.write("}\n\n")
 
         luts = []
