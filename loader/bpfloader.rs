@@ -545,9 +545,8 @@ fn kernel_version() -> Result<u32, anyhow::Error> {
 fn set_skip_loading(
     open_file: &mut OpenObject,
     file_desc: &BpfFileDesc,
+    kvers: u32,
 ) -> Result<(), anyhow::Error> {
-    let kvers = kernel_version()?;
-
     for mut map in open_file.maps_mut() {
         let name =
             map.name().to_str().ok_or_else(|| anyhow!("Failed to parse map name into UTF-8"))?;
@@ -660,7 +659,7 @@ fn is_user_build() -> Result<bool, anyhow::Error> {
     }
 }
 
-fn libbpf_worker(file_desc: &BpfFileDesc) -> Result<(), anyhow::Error> {
+fn libbpf_worker(file_desc: &BpfFileDesc, kvers: u32, is_user: bool) -> Result<(), anyhow::Error> {
     info!("Loading {}", file_desc.filename);
     let is_wattson = file_desc.filename.contains("wattson");
     let mut opt_wattson_model: Option<String> = None;
@@ -676,7 +675,7 @@ fn libbpf_worker(file_desc: &BpfFileDesc) -> Result<(), anyhow::Error> {
         opt_wattson_model = Some(model_sanitized);
     }
 
-    if file_desc.skip_on_user && is_user_build()? {
+    if file_desc.skip_on_user && is_user {
         info!("Skip loading {} on user build", file_desc.filename);
         return Ok(());
     }
@@ -698,7 +697,7 @@ fn libbpf_worker(file_desc: &BpfFileDesc) -> Result<(), anyhow::Error> {
     // libbpf's open_file attempts to infer the prog type based on the section name. But, some
     // section names are not recognized, so the program type must be set explicitly for them.
     set_prog_types(&mut open_file)?;
-    set_skip_loading(&mut open_file, file_desc)?;
+    set_skip_loading(&mut open_file, file_desc, kvers)?;
     if is_wattson {
         populate_wattson_lut(&mut open_file, opt_wattson_model.unwrap())?;
     }
@@ -858,10 +857,12 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
 fn load_libbpf_progs() {
     info!("Loading libbpf programs");
 
+    let kvers = kernel_version().unwrap_or(KVER_NONE);
+    let is_user = is_user_build().unwrap_or(false);
     let file_vec = get_file_vec();
 
     for file_desc in file_vec {
-        if let Err(e) = libbpf_worker(&file_desc) {
+        if let Err(e) = libbpf_worker(&file_desc, kvers, is_user) {
             if file_desc.critical {
                 panic!("Error when loading {0}: {e}", file_desc.filename);
             } else {
