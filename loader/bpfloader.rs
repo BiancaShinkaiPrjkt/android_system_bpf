@@ -825,7 +825,13 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
     }
 
     if android_bpfprogs_flags::wattson_on_device() {
-        file_vec.push(WATTSON_FILE);
+        let wattson_disabled =
+            system_properties::read_bool("persist.bpf.wattson.disable", false).unwrap_or(false);
+        if !wattson_disabled {
+            file_vec.push(WATTSON_FILE);
+        } else {
+            info!("Wattson BPF programs disabled via property");
+        }
     }
 
     file_vec
