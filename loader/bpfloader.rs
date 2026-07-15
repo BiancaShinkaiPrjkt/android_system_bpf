@@ -241,7 +241,44 @@ const BPF_FILE_DESC_DEFAULT: BpfFileDesc = BpfFileDesc {
 };
 
 // Sections like .rodata, .rodata.str1.1, etc. do not require pinning
-const OPTIONAL_SEC: &[&str] = &[".data", ".kconfig", ".rodata"];
+const OPTIONAL_SEC: &[&str] = &[".data", ".kconfig", ".rodata", ".inner"];
+
+const CPUSTATS_FILE: BpfFileDesc = BpfFileDesc {
+    filename: "/system/etc/bpf/cpustats/cpustats.bpf",
+    prefix: "cpustats/",
+    critical: false,
+    skip_on_user: false,
+    allow_missing: true,
+    maps: &[
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_enabled_map"),
+        MapDesc::new(GID_SYSTEM, PERM_GRO, "cpustats_ringbuf_reserve_failures_map"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_x86_perf_map"),
+        MapDesc::new(GID_SYSTEM, PERM_GRO, "cpu_stat_events_percpu"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_0"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_1"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_2"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_3"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_4"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_5"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_6"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_7"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_8"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_9"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_10"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_11"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_12"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_13"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_14"),
+        MapDesc::new(GID_SYSTEM, PERM_GRW, "cpustats_ringbuf_15"),
+    ],
+    progs: &[
+        ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "bpf_prog_sched_switch_arm64") },
+        ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "bpf_prog_cpu_frequency") },
+        ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "bpf_prog_sched_switch_x86") },
+        ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "bpf_prog_sched_process_free") },
+        ProgDesc::new(GID_SYSTEM, "bpf_prog_test_inject"),
+    ],
+};
 
 const FILE_ARR: &[BpfFileDesc] = &[
     BpfFileDesc {
@@ -849,6 +886,10 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
         } else {
             info!("Wattson BPF programs disabled via property");
         }
+    }
+
+    if cpustats_flags::cpu_stats_migration_infra_enabled() {
+        file_vec.push(CPUSTATS_FILE);
     }
 
     file_vec
