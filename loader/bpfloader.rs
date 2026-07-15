@@ -741,6 +741,7 @@ fn libbpf_worker(file_desc: &BpfFileDesc, kvers: u32, is_user: bool) -> Result<(
 
     let mut loaded_file = open_file.load()?;
 
+    let is_kernelstats = file_desc.prefix == "kernelstats/";
     let bpffs_path = "/sys/fs/bpf/".to_owned() + file_desc.prefix;
     create_dir(Path::new(&bpffs_path))?;
 
@@ -749,8 +750,14 @@ fn libbpf_worker(file_desc: &BpfFileDesc, kvers: u32, is_user: bool) -> Result<(
         let name =
             map.name().to_str().ok_or_else(|| anyhow!("Failed to parse map name into UTF-8"))?;
         let name = String::from(name);
-        for map_desc in file_desc.maps {
-            if map_desc.name == name {
+        let default_kernelstats_map = [MapDesc::new(GID_SYSTEM, PERM_GRW, "")];
+        let maps: &[MapDesc] = if is_kernelstats && file_desc.maps.is_empty() {
+            &default_kernelstats_map
+        } else {
+            file_desc.maps
+        };
+        for map_desc in maps {
+            if map_desc.name.is_empty() || map_desc.name == name {
                 desc_found = true;
                 // SAFETY: bpf_map__autocreate just returns the field value of libbpf struct
                 let autocreate = unsafe { bpf_map__autocreate(map.as_libbpf_object().as_ptr()) };
@@ -801,8 +808,15 @@ fn libbpf_worker(file_desc: &BpfFileDesc, kvers: u32, is_user: bool) -> Result<(
         let name =
             prog.name().to_str().ok_or_else(|| anyhow!("Failed to parse prog name into UTF-8"))?;
         let name = String::from(name);
-        for prog_desc in file_desc.progs {
-            if prog_desc.name == name {
+        let default_kernelstats_prog =
+            [ProgDesc { auto_attach: true, ..ProgDesc::new(GID_SYSTEM, "") }];
+        let progs: &[ProgDesc] = if is_kernelstats && file_desc.progs.is_empty() {
+            &default_kernelstats_prog
+        } else {
+            file_desc.progs
+        };
+        for prog_desc in progs {
+            if prog_desc.name.is_empty() || prog_desc.name == name {
                 desc_found = true;
                 if !prog.autoload() {
                     // This program is not loaded
@@ -890,6 +904,24 @@ fn get_file_vec() -> Vec<BpfFileDesc> {
 
     if cpustats_flags::cpu_stats_migration_infra_enabled() {
         file_vec.push(CPUSTATS_FILE);
+    }
+
+    // Automatically discover and load all BPF files under /system/etc/bpf/kernelstats/
+    if android_bpfprogs_flags::load_kernel_telemetry_bpf() {
+        if let Ok(entries) = fs::read_dir("/system/etc/bpf/kernelstats") {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "bpf") {
+                    if let Some(filename) = path.to_str() {
+                        file_vec.push(BpfFileDesc {
+                            filename: Box::leak(filename.to_string().into_boxed_str()),
+                            prefix: "kernelstats/",
+                            ..BPF_FILE_DESC_DEFAULT
+                        });
+                    }
+                }
+            }
+        }
     }
 
     file_vec

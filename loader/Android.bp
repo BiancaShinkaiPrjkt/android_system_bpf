@@ -130,6 +130,7 @@ rust_binary {
         "bpfLockContention.bpf",
         "wakeupsourcesIter.bpf",
         "cpustats.bpf",
+        "kernel_telemetry_bpfs",
     ],
     arch: {
         arm64: {
