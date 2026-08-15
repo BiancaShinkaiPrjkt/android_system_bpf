@@ -275,7 +275,7 @@ static int readCodeSections(ifstream& elfFile, vector<codeSection>& cs) {
         }
 
         // Check for rel section
-        if (cs_temp.data.size() > 0 && i < entries) {
+        if (cs_temp.data.size() > 0 && i + 1 < entries) {
             if (!getSymName(elfFile, shTable[i + 1].sh_name, name)) return -1;
 
             if (name == (".rel" + oldName)) {
